@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"sort"
+	"time"
 
 	"github.com/Gornak40/algolymp/config"
 	"github.com/Gornak40/algolymp/ejudge"
@@ -17,21 +18,21 @@ import (
 const submitVer = "submit"
 
 func main() {
-	verdicts := make([]string, 0, len(ejudge.Verdicts)+1)
+	verdicts := make([]string, 0, len(ejudge.Verdicts)+2)
 	for v := range ejudge.Verdicts {
 		verdicts = append(verdicts, v)
 	}
-	verdicts = append(verdicts, submitVer)
+	verdicts = append(verdicts, submitVer, "results")
 	sort.Strings(verdicts)
 
-	parser := argparse.NewParser("ripper", "Change Ejudge runs status or submit solutions (stdin input).")
+	parser := argparse.NewParser("ripper", "Submit solutions, read results or change run status (stdin input).")
 	cID := parser.Int("i", "cid", &argparse.Options{
 		Required: true,
 		Help:     "Ejudge contest ID",
 	})
 	status := parser.Selector("s", "status", verdicts, &argparse.Options{
 		Required: true,
-		Help:     "New runs status",
+		Help:     "submit, results, or a new run status",
 	})
 	comment := parser.String("c", "comment", &argparse.Options{
 		Required: false,
@@ -73,11 +74,16 @@ func main() {
 		logrus.WithError(err).Fatal("master login failed")
 	}
 
-	if *status == submitVer {
+	switch *status {
+	case "results":
+		if err := results(ejClient, csid); err != nil {
+			logrus.WithError(err).Fatal("failed to read results")
+		}
+	case submitVer:
 		if err := resolveSubmit(ejClient, csid, *pID, task); err != nil {
 			logrus.WithError(err).Fatal("failed to submit solutions")
 		}
-	} else {
+	default:
 		if err := resolveStatus(ejClient, csid, *status, *comment); err != nil {
 			logrus.WithError(err).Fatal("failed to change runs status")
 		}
@@ -148,5 +154,48 @@ func resolveSubmit(ejClient *ejudge.Ejudge, csid string, pID int, task *problem)
 		}
 	}
 
+	return nil
+}
+
+// Poll only unfinished submissions, sharing one master session for the batch.
+func results(client *ejudge.Ejudge, sid string) error {
+	pending := make(map[int]int)
+	for {
+		var id int
+		if _, err := fmt.Scan(&id); errors.Is(err, io.EOF) {
+			break
+		} else if err != nil {
+			return err
+		}
+		pending[id] = 0
+	}
+	out := json.NewEncoder(os.Stdout)
+	deadline := time.Now().Add(3 * time.Minute)
+	for len(pending) > 0 {
+		last := time.Now().After(deadline)
+		for id := range pending {
+			run, err := client.RunStatus(sid, id)
+			if err != nil {
+				pending[id]++
+				if last || pending[id] >= 3 {
+					logrus.WithField("run", id).Warn("cannot read run status")
+					delete(pending, id)
+				}
+				continue
+			}
+			pending[id] = 0
+			// ejudge runlog.h: 11 is pending, 96-99 are transient.
+			if !last && (run.Status >= 96 || run.Status == 11) {
+				continue
+			}
+			if err := out.Encode(run); err != nil {
+				return err
+			}
+			delete(pending, id)
+		}
+		if len(pending) > 0 {
+			time.Sleep(3 * time.Second)
+		}
+	}
 	return nil
 }

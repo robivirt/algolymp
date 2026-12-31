@@ -42,3 +42,17 @@ func TestSubmitRun(t *testing.T) {
 		t.Fatal("expected submission failure")
 	}
 }
+
+func TestRunStatus(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.FormValue("action") != "run-status-json" || r.FormValue("SID") != "sid" || r.FormValue("run_id") != "0" {
+			t.Error("unexpected status request")
+		}
+		fmt.Fprintln(w, `{"ok":true,"result":{"run":{"run_id":0,"run_uuid":"ab8cc51e-cb05-4d1f-84cf-cf466fea2b11","status":5,"status_str":"WA","raw_score":0}}}`)
+	}))
+	defer srv.Close()
+	run, err := NewEjudge(&Config{URL: srv.URL}).RunStatus("sid", 0)
+	if err != nil || run.Verdict != "WA" || run.UUID == "" || *run.Score != 0 {
+		t.Fatalf("unexpected result %+v %v", run, err)
+	}
+}

@@ -435,6 +435,8 @@ Change runs status. Designed to work with [boban](#boban) or with raw ids from `
 - `-c` - send run comment (if empty, do not send)
 - `-p` - ejudge problem id (for `submit` only)
 
+- `-s results` reads run IDs from stdin. It checks pending runs every three seconds
+  for up to three minutes, printing the last status of each run as JSON.
 - `--problem-yaml <path>` selects languages for `-s submit` and prints one JSON
   object per confirmed submission with `file`, `lang_id`, `run_id` and `run_uuid`.
 

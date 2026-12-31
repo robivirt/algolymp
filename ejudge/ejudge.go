@@ -393,3 +393,34 @@ func (ej *Ejudge) postRequest(method string, params url.Values) (*http.Request, 
 
 	return resp.Request, doc, nil
 }
+
+type RunResult struct {
+	ID      *int   `json:"run_id"`
+	UUID    string `json:"run_uuid"`
+	Status  int    `json:"status"`
+	Verdict string `json:"status_str"`
+	Score   *int   `json:"raw_score,omitempty"`
+}
+
+func (ej *Ejudge) RunStatus(csid string, id int) (*RunResult, error) {
+	_, doc, err := ej.postRequest(newMaster, url.Values{
+		"SID": {csid}, "action": {"run-status-json"}, "run_id": {strconv.Itoa(id)},
+	})
+	if err != nil {
+		return nil, err
+	}
+	var reply struct {
+		OK     bool `json:"ok"`
+		Result struct {
+			Run RunResult `json:"run"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal([]byte(doc.Text()), &reply); err != nil {
+		return nil, err
+	}
+	run := &reply.Result.Run
+	if !reply.OK || run.ID == nil || *run.ID != id || run.Verdict == "" {
+		return nil, errors.New("invalid run status")
+	}
+	return run, nil
+}
