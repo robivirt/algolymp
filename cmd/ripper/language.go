@@ -48,7 +48,7 @@ var profiles = []struct {
 	{regexp.MustCompile(`^rust-[0-9.]+-edition[0-9]+$`), 70},
 	{regexp.MustCompile(`^javascript-node[0-9]+$`), 72},
 	{regexp.MustCompile(`^typescript-[0-9.]+-node[0-9]+$`), 78},
-	{regexp.MustCompile(`^csharp-[0-9]+-dotnet[0-9]+$`), 73},
+	{regexp.MustCompile(`^csharp-[0-9]+-dotnet[0-9]+(\.[0-9]+)?$`), 73},
 }
 
 var extensions = map[string]int{
