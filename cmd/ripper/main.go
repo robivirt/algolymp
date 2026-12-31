@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -40,8 +41,23 @@ func main() {
 		Required: false,
 		Help:     "Ejudge problem ID (for submit only)",
 	})
+	manifest := parser.String("", "problem-yaml", &argparse.Options{
+		Help: "Select submit languages from problem.yaml and print JSON lines with run IDs",
+	})
 	if err := parser.Parse(os.Args); err != nil {
 		logrus.WithError(err).Fatal("bad arguments")
+	}
+
+	var task *problem
+	if *manifest != "" {
+		if *status != submitVer || *pID <= 0 {
+			logrus.Fatal("--problem-yaml requires -s submit and a positive -p")
+		}
+		var err error
+		task, err = readProblem(*manifest)
+		if err != nil {
+			logrus.WithError(err).Fatal("cannot read problem.yaml")
+		}
 	}
 
 	cfg := config.NewConfig()
@@ -58,7 +74,7 @@ func main() {
 	}
 
 	if *status == submitVer {
-		if err := resolveSubmit(ejClient, csid, *pID); err != nil {
+		if err := resolveSubmit(ejClient, csid, *pID, task); err != nil {
 			logrus.WithError(err).Fatal("failed to submit solutions")
 		}
 	} else {
@@ -96,7 +112,7 @@ func resolveStatus(ejClient *ejudge.Ejudge, csid, status, comment string) error 
 	return nil
 }
 
-func resolveSubmit(ejClient *ejudge.Ejudge, csid string, pID int) error {
+func resolveSubmit(ejClient *ejudge.Ejudge, csid string, pID int, task *problem) error {
 	logrus.WithField("pID", pID).Info("waiting for solution names input...")
 	for {
 		var fname string
@@ -106,6 +122,20 @@ func resolveSubmit(ejClient *ejudge.Ejudge, csid string, pID int) error {
 		}
 		if err != nil {
 			return err
+		}
+		if task != nil {
+			id, err := task.language(fname)
+			if err != nil {
+				return fmt.Errorf("%s: %w", fname, err)
+			}
+			run, err := ejClient.SubmitRun(csid, pID, fname, id)
+			if err != nil {
+				return fmt.Errorf("%s: %w", fname, err)
+			}
+			if err := json.NewEncoder(os.Stdout).Encode(run); err != nil {
+				return err
+			}
+			continue
 		}
 		err = ejClient.SubmitProblem(csid, pID, fname)
 		if errors.Is(err, ejudge.ErrUnknownLanguage) {

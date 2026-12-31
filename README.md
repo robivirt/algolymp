@@ -435,6 +435,14 @@ Change runs status. Designed to work with [boban](#boban) or with raw ids from `
 - `-c` - send run comment (if empty, do not send)
 - `-p` - ejudge problem id (for `submit` only)
 
+- `--problem-yaml <path>` selects languages for `-s submit` and prints one JSON
+  object per confirmed submission with `file`, `lang_id`, `run_id` and `run_uuid`.
+
+A Polygon override for `solutions/<filename>` takes precedence over the task's
+extension default. With no profile, the extension selects the language. Explicit
+unknown profiles fail. Versions are mapped to ejudge runtime families, so CPython 3
+uses language 23 and PyPy 3 uses 64. Use the standard ejudge language ID registry.
+
 ### Config
 - `ejudge.url`
 - `ejudge.login`
@@ -444,6 +452,7 @@ Change runs status. Designed to work with [boban](#boban) or with raw ids from `
 
 ```bash
 ripper --help
+printf '%s\n' fast_main.py slow_tl.py | ripper -i 5024 -s submit -p 3 --problem-yaml ../problem.yaml
 ripper -i 51023 -s RJ # read from stdin
 cat banlist.txt | ripper -i 47110 -s DQ # ban submits with list
 boban -i 52010 -f "prob == 'D' && score >= 50" -c 10000 | ripper -i 52010 -s rejudge # rejudge incorrect group

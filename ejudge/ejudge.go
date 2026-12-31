@@ -2,6 +2,7 @@ package ejudge
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -169,18 +170,7 @@ func (ej *Ejudge) SubmitProblem(csid string, pID int, fname string) error {
 	if !ok {
 		return fmt.Errorf("%w: %s", ErrUnknownLanguage, ext)
 	}
-	body, err := os.ReadFile(fname)
-	if err != nil {
-		return err
-	}
-	_, _, err = ej.postRequest(newMaster, url.Values{
-		"SID":       {csid},
-		"problem":   {strconv.Itoa(pID)},
-		"action":    {"40"},
-		"eoln_type": {"1"},
-		"text_form": {string(body)},
-		"lang_id":   {strconv.Itoa(lid)},
-	})
+	_, err := ej.submit(csid, pID, fname, lid, false)
 	if err != nil {
 		return err
 	}
@@ -192,6 +182,48 @@ func (ej *Ejudge) SubmitProblem(csid string, pID int, fname string) error {
 	}).Info("success send solution")
 
 	return nil
+}
+
+type Submission struct {
+	File     string `json:"file"`
+	Language int    `json:"lang_id"`
+	RunID    *int   `json:"run_id"`
+	RunUUID  string `json:"run_uuid"`
+}
+
+// SubmitRun returns the identifiers assigned by ejudge, including a possible run ID of zero.
+func (ej *Ejudge) SubmitRun(csid string, pID int, fname string, lid int) (*Submission, error) {
+	return ej.submit(csid, pID, fname, lid, true)
+}
+
+func (ej *Ejudge) submit(csid string, pID int, fname string, lid int, wantJSON bool) (*Submission, error) {
+	body, err := os.ReadFile(fname)
+	if err != nil {
+		return nil, err
+	}
+	form := url.Values{
+		"SID": {csid}, "problem": {strconv.Itoa(pID)}, "action": {"40"},
+		"eoln_type": {"1"}, "text_form": {string(body)}, "lang_id": {strconv.Itoa(lid)},
+	}
+	if wantJSON {
+		form.Set("json", "1")
+	}
+	_, doc, err := ej.postRequest(newMaster, form)
+	if err != nil || !wantJSON {
+		return nil, err
+	}
+	var reply struct {
+		OK     bool       `json:"ok"`
+		Result Submission `json:"result"`
+	}
+	if err := json.Unmarshal([]byte(doc.Text()), &reply); err != nil {
+		return nil, err
+	}
+	if !reply.OK || reply.Result.RunID == nil || reply.Result.RunUUID == "" {
+		return nil, errors.New("missing submit-run receipt")
+	}
+	reply.Result.File, reply.Result.Language = fname, lid
+	return &reply.Result, nil
 }
 
 func (ej *Ejudge) CheckContest(sid string, cid int, verbose bool) error {
