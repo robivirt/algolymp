@@ -157,7 +157,6 @@ func resolveSubmit(ejClient *ejudge.Ejudge, csid string, pID int, task *problem)
 	return nil
 }
 
-// Poll only unfinished submissions, sharing one master session for the batch.
 func results(client *ejudge.Ejudge, sid string) error {
 	pending := make(map[int]int)
 	for {

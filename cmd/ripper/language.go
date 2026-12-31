@@ -29,7 +29,6 @@ func readProblem(name string) (*problem, error) {
 	return &p, nil
 }
 
-// Polygon pins a runtime version. Ejudge's language registry selects the runtime family.
 var profiles = []struct {
 	name *regexp.Regexp
 	id   int
@@ -72,7 +71,6 @@ func (p *problem) language(fname string) (int, error) {
 		}
 		return 0, fmt.Errorf("%w: toolchain %q", ejudge.ErrUnknownLanguage, profile)
 	}
-	// Fall back to the local language registry only when no profile was specified.
 	if id, ok := extensions[ext]; ok {
 		return id, nil
 	}
