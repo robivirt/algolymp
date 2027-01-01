@@ -80,9 +80,7 @@ func main() {
 			logrus.WithError(err).Fatal("failed to read results")
 		}
 	case submitVer:
-		if err := resolveSubmit(ejClient, csid, *pID, task); err != nil {
-			logrus.WithError(err).Fatal("failed to submit solutions")
-		}
+		err = resolveSubmit(ejClient, csid, *pID, task)
 	default:
 		if err := resolveStatus(ejClient, csid, *status, *comment); err != nil {
 			logrus.WithError(err).Fatal("failed to change runs status")
@@ -91,6 +89,9 @@ func main() {
 
 	if err := ejClient.Logout(sid); err != nil {
 		logrus.WithError(err).Fatal("logout failed")
+	}
+	if err != nil {
+		logrus.WithError(err).Fatal("failed to submit solutions")
 	}
 }
 
@@ -120,6 +121,8 @@ func resolveStatus(ejClient *ejudge.Ejudge, csid, status, comment string) error 
 
 func resolveSubmit(ejClient *ejudge.Ejudge, csid string, pID int, task *problem) error {
 	logrus.WithField("pID", pID).Info("waiting for solution names input...")
+	encoder := json.NewEncoder(os.Stdout)
+	failed := 0
 	for {
 		var fname string
 		_, err := fmt.Scan(&fname)
@@ -129,29 +132,30 @@ func resolveSubmit(ejClient *ejudge.Ejudge, csid string, pID int, task *problem)
 		if err != nil {
 			return err
 		}
-		if task != nil {
-			id, err := task.language(fname)
-			if err != nil {
-				return fmt.Errorf("%s: %w", fname, err)
-			}
-			run, err := ejClient.SubmitRun(csid, pID, fname, id)
-			if err != nil {
-				return fmt.Errorf("%s: %w", fname, err)
-			}
-			if err := json.NewEncoder(os.Stdout).Encode(run); err != nil {
-				return err
-			}
-			continue
-		}
-		err = ejClient.SubmitProblem(csid, pID, fname)
-		if errors.Is(err, ejudge.ErrUnknownLanguage) {
-			logrus.WithError(err).WithField("name", fname).Warn("unknown language")
 
-			continue
+		var run *ejudge.Submission
+		if task == nil {
+			err = ejClient.SubmitProblem(csid, pID, fname)
+		} else {
+			var id int
+			id, err = task.language(fname)
+			if err == nil {
+				run, err = ejClient.SubmitRun(csid, pID, fname, id)
+			}
 		}
 		if err != nil {
-			return err
+			logrus.WithError(err).WithField("name", fname).Warn("submission failed")
+			failed++
+			continue
 		}
+		if run != nil {
+			if err := encoder.Encode(run); err != nil {
+				return err
+			}
+		}
+	}
+	if failed > 0 {
+		return fmt.Errorf("%d submissions failed", failed)
 	}
 
 	return nil
